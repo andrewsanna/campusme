@@ -1,1 +1,73 @@
+import { Timestamp } from 'firebase/firestore';
+
 export type TabName = 'feed' | 'map' | 'events' | 'groups' | 'profile';
+
+export type UserRole = 'student' | 'professor' | 'admin';
+
+export type PostType = 'photo' | 'video' | 'text' | 'event';
+
+export interface UserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string | null;
+  role: UserRole;
+  major: string;
+  graduationYear: number | null;
+  dormFloor: string;
+  bio: string;
+  university: string;
+  createdAt: Timestamp;
+}
+
+export interface University {
+  id?: string;
+  name: string;
+  domain: string;
+  colors: { primary: string; secondary: string };
+  logoURL: string | null;
+  createdAt: Timestamp;
+}
+
+export interface Post {
+  id?: string;
+  authorId: string;
+  universityId: string;
+  type: PostType;
+  content: string;
+  mediaURL: string | null;
+  likes: string[];
+  comments: string[];
+  createdAt: Timestamp;
+}
+
+export interface Event {
+  id?: string;
+  title: string;
+  description: string;
+  authorId: string;
+  universityId: string;
+  location: string;
+  startTime: Timestamp;
+  endTime: Timestamp;
+  rsvps: string[];
+  createdAt: Timestamp;
+}
+
+export interface Group {
+  id?: string;
+  name: string;
+  description: string;
+  universityId: string;
+  members: string[];
+  isPrivate: boolean;
+  createdAt: Timestamp;
+}
+
+export interface Message {
+  id?: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  createdAt: Timestamp;
+}
