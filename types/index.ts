@@ -32,12 +32,21 @@ export interface University {
 export interface Post {
   id?: string;
   authorId: string;
+  authorName: string;
+  authorPhotoURL: string | null;
   universityId: string;
+  universityName?: string;
   type: PostType;
   content: string;
   mediaURL: string | null;
   likes: string[];
   comments: string[];
+  // Event-specific fields (populated when type === 'event')
+  eventTitle?: string;
+  eventLocation?: string;
+  eventStartTime?: Timestamp;
+  eventEndTime?: Timestamp;
+  rsvps?: string[];
   createdAt: Timestamp;
 }
 
