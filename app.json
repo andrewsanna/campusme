@@ -31,7 +31,13 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      "expo-image-picker"
+      "expo-image-picker",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "CampusMe uses your location to center the campus map on you."
+        }
+      ]
     ]
   }
 }
