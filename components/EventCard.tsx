@@ -37,16 +37,18 @@ export default function EventCard({ event, currentUserId, onPress }: EventCardPr
   }
 
   const startDate = event.startTime.toDate();
+  const endDate = event.endTime.toDate();
   const isFull = event.maxAttendees != null && rsvpCount >= event.maxAttendees;
+  const coverBg = event.coverColor ?? Colors.primary;
 
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.92}>
-      {/* Cover image */}
+      {/* Cover */}
       {event.coverImageURL ? (
         <Image source={{ uri: event.coverImageURL }} style={styles.cover} contentFit="cover" />
       ) : (
-        <View style={[styles.cover, styles.coverPlaceholder]}>
-          <Ionicons name="calendar" size={32} color={Colors.white} style={{ opacity: 0.8 }} />
+        <View style={[styles.cover, { backgroundColor: coverBg }]}>
+          <Ionicons name="calendar" size={32} color="rgba(255,255,255,0.7)" />
         </View>
       )}
 
@@ -61,12 +63,14 @@ export default function EventCard({ event, currentUserId, onPress }: EventCardPr
 
         <View style={styles.info}>
           <Text style={styles.title} numberOfLines={2}>{event.title}</Text>
+
           <View style={styles.metaRow}>
             <Ionicons name="time-outline" size={13} color={Colors.grayMid} />
-            <Text style={styles.metaText}>
-              {formatEventDate(startDate)} · {formatEventTime(startDate)}
+            <Text style={styles.metaText} numberOfLines={1}>
+              {formatEventDate(startDate)} · {formatEventTime(startDate)} – {formatEventTime(endDate)}
             </Text>
           </View>
+
           <View style={styles.metaRow}>
             <Ionicons name="location-outline" size={13} color={Colors.grayMid} />
             <Text style={styles.metaText} numberOfLines={1}>{event.location}</Text>
@@ -84,9 +88,7 @@ export default function EventCard({ event, currentUserId, onPress }: EventCardPr
                 />
               ))}
               {rsvpCount > 0 && (
-                <Text style={styles.rsvpCountText}>
-                  {rsvpCount} {rsvpCount === 1 ? 'going' : 'going'}
-                </Text>
+                <Text style={styles.rsvpCountText}>{rsvpCount} going</Text>
               )}
               {isFull && <Text style={styles.fullTag}>Full</Text>}
             </View>
@@ -103,7 +105,7 @@ export default function EventCard({ event, currentUserId, onPress }: EventCardPr
                 color={isRsvped ? Colors.white : Colors.primary}
               />
               <Text style={[styles.rsvpText, isRsvped && styles.rsvpTextActive]}>
-                {isRsvped ? "RSVP'd" : isFull ? 'Full' : 'RSVP'}
+                {isRsvped ? 'Going' : isFull ? 'Full' : 'RSVP'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -129,9 +131,6 @@ const styles = StyleSheet.create({
   cover: {
     width: '100%',
     height: 140,
-  },
-  coverPlaceholder: {
-    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -174,7 +173,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   metaText: {
-    fontSize: 13,
+    fontSize: 12,
     color: Colors.grayMid,
     flex: 1,
   },

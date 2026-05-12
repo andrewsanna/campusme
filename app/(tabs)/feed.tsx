@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import {
   FlatList,
   View,
@@ -7,117 +7,60 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheetModal, BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  collection,
-  query,
-  where,
-  orderBy,
-  limit,
-  onSnapshot,
-} from 'firebase/firestore';
-import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfile } from '@/hooks/useProfile';
+import { useFeed } from '@/hooks/useFeed';
 import PostCard from '@/components/PostCard';
 import CreatePostSheet from '@/components/CreatePostSheet';
+import CommentSheet from '@/components/CommentSheet';
 import { Colors } from '@/constants/colors';
-import type { Post } from '@/types';
-
-const PAGE_SIZE = 10;
+import type { EnrichedPost } from '@/hooks/useFeed';
 
 export default function FeedScreen() {
   const { user } = useAuth();
   const { profile, loading: profileLoading } = useProfile();
-
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [feedLoading, setFeedLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [pageLimit, setPageLimit] = useState(PAGE_SIZE);
-  const [hasMore, setHasMore] = useState(true);
+  const { posts, loading: feedLoading, refreshing, loadMore, hasMore, refresh } = useFeed(
+    profile?.university ?? null,
+  );
 
   const sheetRef = useRef<BottomSheetModal>(null);
+  const commentSheetRef = useRef<BottomSheetModal>(null);
+  const flatListRef = useRef<FlatList>(null);
+  const [commentPostId, setCommentPostId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!user || profileLoading) return;
-
-    const postsRef = collection(db, 'posts');
-    const q =
-      profile?.university
-        ? query(
-            postsRef,
-            where('universityId', '==', profile.university),
-            orderBy('createdAt', 'desc'),
-            limit(pageLimit),
-          )
-        : query(postsRef, orderBy('createdAt', 'desc'), limit(pageLimit));
-
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        setPosts(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Post)));
-        setHasMore(snap.docs.length === pageLimit);
-        setFeedLoading(false);
-        setRefreshing(false);
-        setLoadingMore(false);
-      },
-      () => {
-        setFeedLoading(false);
-        setRefreshing(false);
-        setLoadingMore(false);
-      },
-    );
-
-    return unsub;
-  }, [user, profileLoading, profile?.university, pageLimit]);
-
-  const handleRefresh = useCallback(() => {
-    setRefreshing(true);
-    setPageLimit(PAGE_SIZE);
+  const openCommentSheet = useCallback((postId: string) => {
+    setCommentPostId(postId);
+    commentSheetRef.current?.present();
   }, []);
 
-  const handleLoadMore = useCallback(() => {
-    if (loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    setPageLimit((prev) => prev + PAGE_SIZE);
-  }, [loadingMore, hasMore]);
+  const handlePostCreated = useCallback(() => {
+    refresh();
+    setTimeout(() => {
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    }, 400);
+  }, [refresh]);
 
-  const openSheet = useCallback(() => sheetRef.current?.present(), []);
-
-  function renderItem({ item }: { item: Post }) {
-    return <PostCard post={item} currentUserId={user!.uid} />;
-  }
-
-  function ListFooter() {
-    if (!loadingMore) return null;
+  function renderItem({ item }: { item: EnrichedPost }) {
     return (
-      <View style={styles.listFooter}>
-        <ActivityIndicator color={Colors.primary} />
-      </View>
+      <PostCard
+        post={item}
+        currentUserId={user!.uid}
+        savedPosts={profile?.savedPosts ?? []}
+        onComment={() => openCommentSheet(item.id!)}
+      />
     );
   }
 
-  function ListEmpty() {
-    if (feedLoading || profileLoading) return null;
-    return (
-      <View style={styles.empty}>
-        <Ionicons name="newspaper-outline" size={52} color={Colors.grayLight} />
-        <Text style={styles.emptyTitle}>No posts yet</Text>
-        <Text style={styles.emptySub}>
-          Be the first to share something with your campus!
-        </Text>
-      </View>
-    );
-  }
+  const showSkeleton = profileLoading || feedLoading;
 
   return (
     <BottomSheetModalProvider>
       <SafeAreaView style={styles.container} edges={['top']}>
-        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.logo}>CampusMe</Text>
           <TouchableOpacity hitSlop={8}>
@@ -125,24 +68,28 @@ export default function FeedScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Feed */}
-        {feedLoading || profileLoading ? (
-          <View style={styles.centered}>
-            <ActivityIndicator size="large" color={Colors.primary} />
-          </View>
+        {showSkeleton ? (
+          <SkeletonFeed />
         ) : (
           <FlatList
+            ref={flatListRef}
             data={posts}
             keyExtractor={(item) => item.id!}
             renderItem={renderItem}
-            ListEmptyComponent={ListEmpty}
-            ListFooterComponent={ListFooter}
-            onEndReached={handleLoadMore}
+            ListEmptyComponent={<EmptyFeed />}
+            ListFooterComponent={
+              hasMore ? (
+                <View style={styles.listFooter}>
+                  <ActivityIndicator color={Colors.primary} />
+                </View>
+              ) : null
+            }
+            onEndReached={loadMore}
             onEndReachedThreshold={0.4}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
-                onRefresh={handleRefresh}
+                onRefresh={refresh}
                 tintColor={Colors.primary}
                 colors={[Colors.primary]}
               />
@@ -152,14 +99,65 @@ export default function FeedScreen() {
           />
         )}
 
-        {/* FAB */}
-        <TouchableOpacity style={styles.fab} onPress={openSheet} activeOpacity={0.85}>
+        <TouchableOpacity
+          style={styles.fab}
+          onPress={() => sheetRef.current?.present()}
+          activeOpacity={0.85}
+        >
           <Ionicons name="add" size={28} color={Colors.white} />
         </TouchableOpacity>
 
-        <CreatePostSheet ref={sheetRef} onPostCreated={handleRefresh} />
+        <CreatePostSheet ref={sheetRef} onPostCreated={handlePostCreated} />
+        <CommentSheet ref={commentSheetRef} postId={commentPostId} />
       </SafeAreaView>
     </BottomSheetModalProvider>
+  );
+}
+
+function SkeletonCard() {
+  const opacity = useRef(new Animated.Value(0.4)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.4, duration: 700, useNativeDriver: true }),
+      ]),
+    ).start();
+  }, [opacity]);
+
+  return (
+    <Animated.View style={[styles.skeletonCard, { opacity }]}>
+      <View style={styles.skeletonHeader}>
+        <View style={styles.skeletonAvatar} />
+        <View style={styles.skeletonMeta}>
+          <View style={[styles.skeletonLine, { width: '48%' }]} />
+          <View style={[styles.skeletonLine, { width: '28%', marginTop: 6 }]} />
+        </View>
+      </View>
+      <View style={[styles.skeletonLine, { width: '88%', marginHorizontal: 16 }]} />
+      <View style={[styles.skeletonLine, { width: '65%', marginHorizontal: 16, marginTop: 8, marginBottom: 16 }]} />
+    </Animated.View>
+  );
+}
+
+function SkeletonFeed() {
+  return (
+    <View>
+      <SkeletonCard />
+      <SkeletonCard />
+      <SkeletonCard />
+    </View>
+  );
+}
+
+function EmptyFeed() {
+  return (
+    <View style={styles.empty}>
+      <Ionicons name="newspaper-outline" size={52} color={Colors.grayLight} />
+      <Text style={styles.emptyTitle}>No posts yet</Text>
+      <Text style={styles.emptySub}>Be the first to share something with your campus!</Text>
+    </View>
   );
 }
 
@@ -183,11 +181,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: Colors.primary,
     letterSpacing: -0.5,
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   listFooter: {
     paddingVertical: 24,
@@ -229,5 +222,33 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 8,
     elevation: 8,
+  },
+  skeletonCard: {
+    backgroundColor: Colors.white,
+    marginBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.grayLight,
+    paddingTop: 14,
+  },
+  skeletonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginBottom: 14,
+    gap: 10,
+  },
+  skeletonAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.grayLight,
+  },
+  skeletonMeta: {
+    flex: 1,
+  },
+  skeletonLine: {
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: Colors.grayLight,
   },
 });

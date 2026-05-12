@@ -12,9 +12,8 @@ import {
 } from 'react-native';
 import { Link } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
-import { signInWithEmail, signInWithGoogle, GOOGLE_WEB_CLIENT_ID } from '@/lib/auth';
+import { signInWithEmail, signInWithGoogle, useGoogleAuthRequest, googleAuthEnabled } from '@/lib/auth';
 import { Colors } from '@/constants/colors';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -24,9 +23,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const [, googleResponse, promptGoogleAsync] = Google.useAuthRequest({
-    webClientId: GOOGLE_WEB_CLIENT_ID,
-  });
+  const [, , promptGoogleAsync] = useGoogleAuthRequest();
 
   async function handleEmailLogin() {
     if (!email.trim() || !password.trim()) {
@@ -114,14 +111,16 @@ export default function LoginScreen() {
             <View style={styles.dividerLine} />
           </View>
 
-          <TouchableOpacity
-            style={[styles.googleButton, loading && styles.buttonDisabled]}
-            onPress={handleGoogleLogin}
-            disabled={loading}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.googleButtonText}>Sign in with Google</Text>
-          </TouchableOpacity>
+          {googleAuthEnabled && (
+            <TouchableOpacity
+              style={[styles.googleButton, loading && styles.buttonDisabled]}
+              onPress={handleGoogleLogin}
+              disabled={loading}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.googleButtonText}>Sign in with Google</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={styles.footer}>

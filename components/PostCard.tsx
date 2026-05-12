@@ -1,21 +1,24 @@
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Share } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { timeAgo, getInitials, getAvatarColor, formatEventDate, formatEventTime } from '@/lib/utils';
 import { Colors } from '@/constants/colors';
-import type { Post } from '@/types';
+import type { EnrichedPost } from '@/hooks/useFeed';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 interface PostCardProps {
-  post: Post;
+  post: EnrichedPost;
   currentUserId: string;
+  savedPosts: string[];
+  onComment: () => void;
 }
 
-export default function PostCard({ post, currentUserId }: PostCardProps) {
+export default function PostCard({ post, currentUserId, savedPosts, onComment }: PostCardProps) {
   const isLiked = post.likes.includes(currentUserId);
+  const isSaved = savedPosts.includes(post.id ?? '');
   const createdAt = post.createdAt?.toDate?.() ?? new Date();
 
   async function handleLike() {
@@ -25,39 +28,46 @@ export default function PostCard({ post, currentUserId }: PostCardProps) {
     }).catch(() => {});
   }
 
-  async function handleRsvp() {
-    if (!post.id) return;
-    const isRsvped = post.rsvps?.includes(currentUserId) ?? false;
-    await updateDoc(doc(db, 'posts', post.id), {
-      rsvps: isRsvped ? arrayRemove(currentUserId) : arrayUnion(currentUserId),
+  async function handleSave() {
+    await updateDoc(doc(db, 'users', currentUserId), {
+      savedPosts: isSaved ? arrayRemove(post.id) : arrayUnion(post.id),
     }).catch(() => {});
+  }
+
+  async function handleShare() {
+    try {
+      await Share.share({
+        message: post.content || post.eventTitle || 'Check out this post on CampusMe',
+        title: `${post.authorName} on CampusMe`,
+      });
+    } catch {}
   }
 
   return (
     <View style={styles.card}>
       <Header post={post} createdAt={createdAt} />
-      <Content post={post} />
-      {post.type === 'event' && (
-        <EventCard post={post} onRsvp={handleRsvp} currentUserId={currentUserId} />
-      )}
+      <Content post={post} currentUserId={currentUserId} />
       <ActionRow
         post={post}
         isLiked={isLiked}
+        isSaved={isSaved}
         onLike={handleLike}
+        onComment={onComment}
+        onShare={handleShare}
+        onSave={handleSave}
       />
     </View>
   );
 }
 
-function Header({ post, createdAt }: { post: Post; createdAt: Date }) {
+function Header({ post, createdAt }: { post: EnrichedPost; createdAt: Date }) {
+  const meta = [post.authorMajor, timeAgo(createdAt)].filter(Boolean).join(' · ');
   return (
     <View style={styles.header}>
       <Avatar name={post.authorName} photoURL={post.authorPhotoURL} size={40} />
       <View style={styles.authorInfo}>
         <Text style={styles.authorName}>{post.authorName}</Text>
-        <Text style={styles.meta}>
-          {post.universityName ?? post.universityId ?? 'Campus'} · {timeAgo(createdAt)}
-        </Text>
+        <Text style={styles.meta}>{meta || timeAgo(createdAt)}</Text>
       </View>
       <TouchableOpacity style={styles.moreBtn} hitSlop={8}>
         <Ionicons name="ellipsis-horizontal" size={20} color={Colors.grayMid} />
@@ -66,9 +76,14 @@ function Header({ post, createdAt }: { post: Post; createdAt: Date }) {
   );
 }
 
-function Content({ post }: { post: Post }) {
+function Content({ post, currentUserId }: { post: EnrichedPost; currentUserId: string }) {
   if (post.type === 'text') {
-    return <Text style={styles.textContent}>{post.content}</Text>;
+    const large = post.content.length < 100;
+    return (
+      <Text style={[styles.textContent, large && styles.textContentLarge]}>
+        {post.content}
+      </Text>
+    );
   }
 
   if (post.type === 'photo') {
@@ -88,109 +103,135 @@ function Content({ post }: { post: Post }) {
   }
 
   if (post.type === 'event') {
-    return post.content ? <Text style={styles.textContent}>{post.content}</Text> : null;
+    return <EventContent post={post} currentUserId={currentUserId} />;
+  }
+
+  if (post.type === 'job') {
+    return <JobContent post={post} />;
   }
 
   return null;
 }
 
-function EventCard({
-  post,
-  onRsvp,
-  currentUserId,
-}: {
-  post: Post;
-  onRsvp: () => void;
-  currentUserId: string;
-}) {
+function EventContent({ post, currentUserId }: { post: EnrichedPost; currentUserId: string }) {
   const isRsvped = post.rsvps?.includes(currentUserId) ?? false;
   const startDate = post.eventStartTime?.toDate?.();
 
+  async function handleRsvp() {
+    if (!post.id) return;
+    await updateDoc(doc(db, 'posts', post.id), {
+      rsvps: isRsvped ? arrayRemove(currentUserId) : arrayUnion(currentUserId),
+    }).catch(() => {});
+  }
+
   return (
-    <View style={styles.eventCard}>
-      <View style={styles.eventTitleRow}>
-        <Ionicons name="calendar" size={17} color={Colors.primary} />
-        <Text style={styles.eventTitle} numberOfLines={2}>
-          {post.eventTitle ?? 'Campus Event'}
-        </Text>
+    <View>
+      {post.content ? <Text style={styles.textContent}>{post.content}</Text> : null}
+      <View style={styles.eventCard}>
+        <View style={styles.eventTitleRow}>
+          <Ionicons name="calendar" size={17} color={Colors.primary} />
+          <Text style={styles.eventTitle} numberOfLines={2}>
+            {post.eventTitle ?? 'Campus Event'}
+          </Text>
+        </View>
+        {startDate ? (
+          <View style={styles.eventDetailRow}>
+            <Ionicons name="time-outline" size={13} color={Colors.grayMid} />
+            <Text style={styles.eventDetailText}>
+              {formatEventDate(startDate)} · {formatEventTime(startDate)}
+            </Text>
+          </View>
+        ) : null}
+        {post.eventLocation ? (
+          <View style={styles.eventDetailRow}>
+            <Ionicons name="location-outline" size={13} color={Colors.grayMid} />
+            <Text style={styles.eventDetailText}>{post.eventLocation}</Text>
+          </View>
+        ) : null}
+        <TouchableOpacity
+          style={[styles.rsvpBtn, isRsvped && styles.rsvpBtnActive]}
+          onPress={handleRsvp}
+          activeOpacity={0.8}
+        >
+          <Ionicons
+            name={isRsvped ? 'checkmark-circle' : 'add-circle-outline'}
+            size={15}
+            color={isRsvped ? Colors.white : Colors.primary}
+          />
+          <Text style={[styles.rsvpText, isRsvped && styles.rsvpTextActive]}>
+            {isRsvped ? "RSVP'd" : 'RSVP'}
+          </Text>
+          {(post.rsvps?.length ?? 0) > 0 && (
+            <Text style={[styles.rsvpCount, isRsvped && { color: Colors.white }]}>
+              · {post.rsvps!.length} going
+            </Text>
+          )}
+        </TouchableOpacity>
       </View>
-
-      {startDate ? (
-        <View style={styles.eventDetailRow}>
-          <Ionicons name="time-outline" size={13} color={Colors.grayMid} />
-          <Text style={styles.eventDetailText}>
-            {formatEventDate(startDate)} · {formatEventTime(startDate)}
-          </Text>
-        </View>
-      ) : null}
-
-      {post.eventLocation ? (
-        <View style={styles.eventDetailRow}>
-          <Ionicons name="location-outline" size={13} color={Colors.grayMid} />
-          <Text style={styles.eventDetailText}>{post.eventLocation}</Text>
-        </View>
-      ) : null}
-
-      <TouchableOpacity
-        style={[styles.rsvpBtn, isRsvped && styles.rsvpBtnActive]}
-        onPress={onRsvp}
-        activeOpacity={0.8}
-      >
-        <Ionicons
-          name={isRsvped ? 'checkmark-circle' : 'add-circle-outline'}
-          size={15}
-          color={isRsvped ? Colors.white : Colors.primary}
-        />
-        <Text style={[styles.rsvpText, isRsvped && styles.rsvpTextActive]}>
-          {isRsvped ? "RSVP'd" : 'RSVP'}
-        </Text>
-        {(post.rsvps?.length ?? 0) > 0 && (
-          <Text style={[styles.rsvpCount, isRsvped && { color: Colors.white }]}>
-            · {post.rsvps!.length} going
-          </Text>
-        )}
-      </TouchableOpacity>
     </View>
   );
 }
 
-function ActionRow({
-  post,
-  isLiked,
-  onLike,
-}: {
-  post: Post;
+function JobContent({ post }: { post: EnrichedPost }) {
+  return (
+    <View>
+      {post.content ? <Text style={styles.textContent}>{post.content}</Text> : null}
+      <View style={styles.jobCard}>
+        <View style={styles.jobInfo}>
+          <Text style={styles.jobRole}>{post.jobRole ?? 'Open Position'}</Text>
+          {post.jobCompany ? <Text style={styles.jobCompany}>{post.jobCompany}</Text> : null}
+        </View>
+        <TouchableOpacity style={styles.viewBtn} activeOpacity={0.8}>
+          <Text style={styles.viewBtnText}>View</Text>
+          <Ionicons name="arrow-forward" size={13} color={Colors.primary} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+interface ActionRowProps {
+  post: EnrichedPost;
   isLiked: boolean;
+  isSaved: boolean;
   onLike: () => void;
-}) {
+  onComment: () => void;
+  onShare: () => void;
+  onSave: () => void;
+}
+
+function ActionRow({ post, isLiked, isSaved, onLike, onComment, onShare, onSave }: ActionRowProps) {
+  const commentCount = Array.isArray(post.comments) ? post.comments.length : 0;
   return (
     <View style={styles.actions}>
       <TouchableOpacity style={styles.actionBtn} onPress={onLike} hitSlop={6}>
         <Ionicons
           name={isLiked ? 'heart' : 'heart-outline'}
           size={22}
-          color={isLiked ? '#FF3B30' : Colors.grayMid}
+          color={isLiked ? Colors.primary : Colors.grayMid}
         />
         {post.likes.length > 0 && (
-          <Text style={[styles.actionCount, isLiked && { color: '#FF3B30' }]}>
+          <Text style={[styles.actionCount, isLiked && { color: Colors.primary }]}>
             {post.likes.length}
           </Text>
         )}
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.actionBtn} hitSlop={6}>
+      <TouchableOpacity style={styles.actionBtn} onPress={onComment} hitSlop={6}>
         <Ionicons name="chatbubble-outline" size={21} color={Colors.grayMid} />
-        {post.comments.length > 0 && (
-          <Text style={styles.actionCount}>{post.comments.length}</Text>
-        )}
+        {commentCount > 0 && <Text style={styles.actionCount}>{commentCount}</Text>}
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.actionBtn} hitSlop={6}>
+      <TouchableOpacity style={styles.actionBtn} onPress={onShare} hitSlop={6}>
         <Ionicons name="share-social-outline" size={22} color={Colors.grayMid} />
       </TouchableOpacity>
 
-      <TouchableOpacity style={[styles.actionBtn, styles.saveBtn]} hitSlop={6}>
-        <Ionicons name="bookmark-outline" size={22} color={Colors.grayMid} />
+      <TouchableOpacity style={[styles.actionBtn, styles.saveBtn]} onPress={onSave} hitSlop={6}>
+        <Ionicons
+          name={isSaved ? 'bookmark' : 'bookmark-outline'}
+          size={22}
+          color={isSaved ? Colors.primary : Colors.grayMid}
+        />
       </TouchableOpacity>
     </View>
   );
@@ -269,6 +310,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 12,
   },
+  textContentLarge: {
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '500',
+  },
   postImage: {
     width: SCREEN_WIDTH,
     height: SCREEN_WIDTH,
@@ -339,6 +385,46 @@ const styles = StyleSheet.create({
   rsvpCount: {
     fontSize: 12,
     color: Colors.grayMid,
+  },
+  jobCard: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    padding: 14,
+    backgroundColor: Colors.grayLight,
+    borderRadius: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.black,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  jobInfo: {
+    flex: 1,
+    gap: 3,
+  },
+  jobRole: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: Colors.black,
+  },
+  jobCompany: {
+    fontSize: 13,
+    color: Colors.grayMid,
+  },
+  viewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+  },
+  viewBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.primary,
   },
   actions: {
     flexDirection: 'row',

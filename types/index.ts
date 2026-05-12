@@ -4,7 +4,7 @@ export type TabName = 'feed' | 'map' | 'events' | 'groups' | 'profile';
 
 export type UserRole = 'student' | 'professor' | 'admin';
 
-export type PostType = 'photo' | 'video' | 'text' | 'event';
+export type PostType = 'photo' | 'video' | 'text' | 'event' | 'job';
 
 export interface UserProfile {
   uid: string;
@@ -19,6 +19,7 @@ export interface UserProfile {
   university: string;
   createdAt: Timestamp;
   // Optional enrichment fields
+  savedPosts?: string[];
   interests?: string[];
   officeHours?: string;
   officeNumber?: string;
@@ -52,6 +53,9 @@ export interface Post {
   eventStartTime?: Timestamp;
   eventEndTime?: Timestamp;
   rsvps?: string[];
+  // Job-specific fields (populated when type === 'job')
+  jobRole?: string;
+  jobCompany?: string;
   createdAt: Timestamp;
 }
 

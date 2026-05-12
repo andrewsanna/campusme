@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import {
   FlatList,
   View,
@@ -11,63 +11,54 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { onSnapshot } from 'firebase/firestore';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfile } from '@/hooks/useProfile';
-import { buildUpcomingEventsQuery } from '@/lib/firestore';
+import { useEvents } from '@/hooks/useEvents';
 import EventCard from '@/components/EventCard';
 import CreateEventSheet from '@/components/CreateEventSheet';
 import { Colors } from '@/constants/colors';
 import type { Event } from '@/types';
 
-type Tab = 'upcoming' | 'rsvped';
+type Tab = 'upcoming' | 'going';
+
+function isSameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
 
 export default function EventsScreen() {
   const { user } = useAuth();
   const { profile, loading: profileLoading } = useProfile();
   const router = useRouter();
 
-  const [events, setEvents] = useState<Event[]>([]);
-  const [eventsLoading, setEventsLoading] = useState(true);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
+  const { upcomingEvents, myEvents, loading, refresh } = useEvents(
+    profile?.university ?? null,
+    user?.uid ?? null,
+  );
+
   const [activeTab, setActiveTab] = useState<Tab>('upcoming');
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const canCreateEvent =
-    profile?.role === 'admin' || profile?.role === 'professor';
-
-  useEffect(() => {
-    if (!user || profileLoading || !profile?.university) return;
-
-    setEventsLoading(true);
-    const q = buildUpcomingEventsQuery(profile.university);
-
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        setEvents(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Event)));
-        setEventsLoading(false);
-        setRefreshing(false);
-      },
-      () => {
-        setEventsLoading(false);
-        setRefreshing(false);
-      },
-    );
-
-    return unsub;
-  }, [user, profileLoading, profile?.university, refreshKey]);
+  const canCreateEvent = profile?.role === 'admin' || profile?.role === 'professor';
 
   const handleRefresh = useCallback(() => {
     setRefreshing(true);
-    setRefreshKey((k) => k + 1);
-  }, []);
+    refresh();
+    setTimeout(() => setRefreshing(false), 800);
+  }, [refresh]);
 
-  const displayEvents =
-    activeTab === 'upcoming'
-      ? events
-      : events.filter((e) => user && e.rsvps.includes(user.uid));
+  const baseEvents = activeTab === 'upcoming' ? upcomingEvents : myEvents;
+  const displayEvents = selectedDate
+    ? baseEvents.filter((e) => isSameDay(e.startTime.toDate(), selectedDate))
+    : baseEvents;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
   function renderItem({ item }: { item: Event }) {
     return (
@@ -79,29 +70,25 @@ export default function EventsScreen() {
     );
   }
 
-  function ListEmpty() {
-    if (eventsLoading || profileLoading) return null;
-    return (
-      <View style={styles.empty}>
-        <Ionicons name="calendar-outline" size={52} color={Colors.grayLight} />
-        <Text style={styles.emptyTitle}>
-          {activeTab === 'rsvped' ? 'No RSVPs yet' : 'No upcoming events'}
-        </Text>
-        <Text style={styles.emptySub}>
-          {activeTab === 'rsvped'
-            ? "RSVP to events and they'll show up here."
-            : 'Check back soon for campus events.'}
-        </Text>
-      </View>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.logo}>Events</Text>
+        <Text style={styles.headerTitle}>Events</Text>
+        <Text style={styles.headerMonth}>
+          {today.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+        </Text>
       </View>
+
+      {/* Week strip */}
+      <WeekStrip
+        events={upcomingEvents}
+        selectedDate={selectedDate}
+        onSelectDate={(d) =>
+          setSelectedDate((prev) => (prev && isSameDay(prev, d) ? null : d))
+        }
+        today={today}
+      />
 
       {/* Tabs */}
       <View style={styles.tabs}>
@@ -111,17 +98,15 @@ export default function EventsScreen() {
           onPress={() => setActiveTab('upcoming')}
         />
         <TabPill
-          label="My RSVPs"
-          active={activeTab === 'rsvped'}
-          onPress={() => setActiveTab('rsvped')}
-          badge={
-            user ? events.filter((e) => e.rsvps.includes(user.uid)).length : 0
-          }
+          label="Going"
+          active={activeTab === 'going'}
+          onPress={() => setActiveTab('going')}
+          badge={myEvents.length}
         />
       </View>
 
       {/* List */}
-      {eventsLoading || profileLoading ? (
+      {loading || profileLoading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={Colors.primary} />
         </View>
@@ -130,7 +115,25 @@ export default function EventsScreen() {
           data={displayEvents}
           keyExtractor={(item) => item.id!}
           renderItem={renderItem}
-          ListEmptyComponent={ListEmpty}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="calendar-outline" size={52} color={Colors.grayLight} />
+              <Text style={styles.emptyTitle}>
+                {selectedDate
+                  ? 'No events on this day'
+                  : activeTab === 'going'
+                  ? 'No RSVPs yet'
+                  : 'No upcoming events'}
+              </Text>
+              <Text style={styles.emptySub}>
+                {selectedDate
+                  ? 'Try a different day or tap again to clear the filter.'
+                  : activeTab === 'going'
+                  ? "RSVP to events and they'll show up here."
+                  : 'Check back soon for campus events.'}
+              </Text>
+            </View>
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -165,12 +168,85 @@ export default function EventsScreen() {
           authorId={user!.uid}
           authorName={profile.displayName}
           universityId={profile.university}
-          onEventCreated={handleRefresh}
+          onEventCreated={refresh}
         />
       )}
     </SafeAreaView>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Week strip
+// ---------------------------------------------------------------------------
+
+function WeekStrip({
+  events,
+  selectedDate,
+  onSelectDate,
+  today,
+}: {
+  events: Event[];
+  selectedDate: Date | null;
+  onSelectDate: (d: Date) => void;
+  today: Date;
+}) {
+  const dow = today.getDay(); // 0 = Sunday
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - ((dow + 6) % 7));
+
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    return { date: d, letter: ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i] };
+  });
+
+  return (
+    <View style={styles.weekStrip}>
+      {days.map(({ date, letter }, i) => {
+        const isToday = isSameDay(date, today);
+        const isSelected = selectedDate ? isSameDay(date, selectedDate) : false;
+        const hasEvents = events.some((e) => isSameDay(e.startTime.toDate(), date));
+
+        return (
+          <TouchableOpacity
+            key={i}
+            style={styles.dayBtn}
+            onPress={() => onSelectDate(date)}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.dayLetter, (isToday || isSelected) && styles.dayLetterActive]}>
+              {letter}
+            </Text>
+            <View
+              style={[
+                styles.dayCircle,
+                isToday && !isSelected && styles.dayCircleToday,
+                isSelected && styles.dayCircleSelected,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.dayNum,
+                  isToday && !isSelected && styles.dayNumToday,
+                  isSelected && styles.dayNumSelected,
+                ]}
+              >
+                {date.getDate()}
+              </Text>
+            </View>
+            <View
+              style={[styles.dayDot, hasEvents ? styles.dayDotVisible : styles.dayDotHidden]}
+            />
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tab pill
+// ---------------------------------------------------------------------------
 
 function TabPill({
   label,
@@ -199,6 +275,10 @@ function TabPill({
   );
 }
 
+// ---------------------------------------------------------------------------
+// Styles
+// ---------------------------------------------------------------------------
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -206,17 +286,86 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 12,
+    paddingBottom: 10,
     backgroundColor: Colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.grayLight,
   },
-  logo: {
+  headerTitle: {
     fontSize: 22,
     fontWeight: '800',
     color: Colors.black,
     letterSpacing: -0.5,
   },
+  headerMonth: {
+    fontSize: 13,
+    color: Colors.grayMid,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+
+  // Week strip
+  weekStrip: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    backgroundColor: Colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.grayLight,
+  },
+  dayBtn: {
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 40,
+  },
+  dayLetter: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.grayMid,
+    textTransform: 'uppercase',
+  },
+  dayLetterActive: {
+    color: Colors.primary,
+  },
+  dayCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayCircleToday: {
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+  },
+  dayCircleSelected: {
+    backgroundColor: Colors.primary,
+  },
+  dayNum: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.black,
+  },
+  dayNumToday: {
+    color: Colors.primary,
+  },
+  dayNumSelected: {
+    color: Colors.white,
+    fontWeight: '700',
+  },
+  dayDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+  },
+  dayDotVisible: {
+    backgroundColor: Colors.primary,
+  },
+  dayDotHidden: {
+    backgroundColor: 'transparent',
+  },
+
+  // Tabs
   tabs: {
     flexDirection: 'row',
     gap: 8,
@@ -269,6 +418,8 @@ const styles = StyleSheet.create({
   badgeTextActive: {
     color: Colors.white,
   },
+
+  // List
   centered: {
     flex: 1,
     alignItems: 'center',
@@ -299,6 +450,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
+
+  // FAB
   fab: {
     position: 'absolute',
     bottom: 24,
