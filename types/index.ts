@@ -18,6 +18,11 @@ export interface UserProfile {
   bio: string;
   university: string;
   createdAt: Timestamp;
+  // Optional enrichment fields
+  interests?: string[];
+  officeHours?: string;
+  officeNumber?: string;
+  currentClasses?: string[];
 }
 
 export interface University {
@@ -63,6 +68,7 @@ export interface Event {
   rsvps: string[];
   maxAttendees?: number;
   coverImageURL?: string | null;
+  coverColor?: string;
   createdAt: Timestamp;
 }
 
@@ -74,6 +80,8 @@ export interface Group {
   members: string[];
   isPrivate: boolean;
   createdAt: Timestamp;
+  category?: string;
+  memberCount?: number;
 }
 
 export interface Message {

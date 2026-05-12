@@ -7,11 +7,19 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ActivityIndicator, View } from 'react-native';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { Colors } from '@/constants/colors';
+import { SEED_MODE } from '@/lib/seed/seedConfig';
+import { writeSeedData } from '@/lib/seed/seedLoader';
 
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
   const segments = useSegments();
+
+  useEffect(() => {
+    if (__DEV__ && SEED_MODE) {
+      writeSeedData().catch(console.error);
+    }
+  }, []);
 
   useEffect(() => {
     if (isLoading) return;
