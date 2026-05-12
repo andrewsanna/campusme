@@ -89,7 +89,7 @@ export default function EventsScreen() {
         </Text>
         <Text style={styles.emptySub}>
           {activeTab === 'rsvped'
-            ? 'RSVP to events and they'll show up here.'
+            ? "RSVP to events and they'll show up here."
             : 'Check back soon for campus events.'}
         </Text>
       </View>

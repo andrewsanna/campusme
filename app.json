@@ -38,7 +38,13 @@
           "locationWhenInUsePermission": "CampusMe uses your location to center the campus map on you."
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "CampusMe needs access to your calendar to save events you RSVP to."
+        }
+      ]
     ]
   }
 }
