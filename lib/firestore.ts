@@ -13,6 +13,7 @@ import {
   serverTimestamp,
   arrayUnion,
   arrayRemove,
+  runTransaction,
   Timestamp,
   CollectionReference,
   DocumentData,
@@ -95,6 +96,24 @@ export async function createGroup(data: Omit<Group, 'id' | 'createdAt'>) {
   return addDoc(groupsCol, { ...data, createdAt: serverTimestamp() } as DocumentData);
 }
 
+export async function toggleGroupMembership(
+  groupId: string,
+  userId: string,
+  currentlyMember: boolean,
+) {
+  const groupRef = doc(groupsCol, groupId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(groupRef);
+    if (!snap.exists()) throw new Error('Group not found');
+    const current = snap.data() as Group;
+    const count = current.memberCount ?? current.members.length;
+    tx.update(groupRef, {
+      members: currentlyMember ? arrayRemove(userId) : arrayUnion(userId),
+      memberCount: currentlyMember ? Math.max(0, count - 1) : count + 1,
+    } as DocumentData);
+  });
+}
+
 // Messages
 export async function getMessagesByConversation(conversationId: string): Promise<Message[]> {
   const q = query(messagesCol, where('conversationId', '==', conversationId), orderBy('createdAt', 'asc'));
@@ -107,5 +126,5 @@ export async function sendMessage(data: Omit<Message, 'id' | 'createdAt'>) {
 }
 
 // Re-export commonly used Firestore primitives so callers can import from one place
-export { serverTimestamp, arrayUnion, arrayRemove, Timestamp, query, where, orderBy, doc, deleteDoc, updateDoc, getDoc, getDocs };
+export { serverTimestamp, arrayUnion, arrayRemove, Timestamp, query, where, orderBy, doc, deleteDoc, updateDoc, getDoc, getDocs, collection };
 export { onSnapshot } from 'firebase/firestore';

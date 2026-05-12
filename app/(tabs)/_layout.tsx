@@ -1,5 +1,17 @@
 import { Tabs } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/colors';
+
+type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
+
+const TAB_CONFIG: { name: string; title: string; icon: IoniconName; iconFocused: IoniconName }[] = [
+  { name: 'feed',     title: 'Feed',     icon: 'newspaper-outline',      iconFocused: 'newspaper'         },
+  { name: 'people',   title: 'People',   icon: 'person-add-outline',     iconFocused: 'person-add'        },
+  { name: 'events',   title: 'Events',   icon: 'calendar-outline',       iconFocused: 'calendar'          },
+  { name: 'groups',   title: 'Groups',   icon: 'people-circle-outline',  iconFocused: 'people-circle'     },
+  { name: 'messages', title: 'Messages', icon: 'chatbubbles-outline',    iconFocused: 'chatbubbles'       },
+  { name: 'profile',  title: 'Profile',  icon: 'person-circle-outline',  iconFocused: 'person-circle'     },
+];
 
 export default function TabLayout() {
   return (
@@ -11,65 +23,30 @@ export default function TabLayout() {
           backgroundColor: Colors.white,
           borderTopColor: Colors.grayLight,
           borderTopWidth: 1,
+          height: 58,
+          paddingBottom: 6,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: '500',
         },
         headerShown: false,
       }}
     >
-      <Tabs.Screen
-        name="feed"
-        options={{
-          title: 'Feed',
-          tabBarIcon: ({ color }) => <TabIcon name="feed" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="map"
-        options={{
-          title: 'Map',
-          tabBarIcon: ({ color }) => <TabIcon name="map" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="events"
-        options={{
-          title: 'Events',
-          tabBarIcon: ({ color }) => <TabIcon name="events" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="groups"
-        options={{
-          title: 'Groups',
-          tabBarIcon: ({ color }) => <TabIcon name="groups" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ color }) => <TabIcon name="profile" color={color} />,
-        }}
-      />
+      {TAB_CONFIG.map(({ name, title, icon, iconFocused }) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title,
+            tabBarIcon: ({ color, focused }) => (
+              <Ionicons name={focused ? iconFocused : icon} size={22} color={color} />
+            ),
+          }}
+        />
+      ))}
+      {/* Hide map from tab bar but keep route accessible */}
+      <Tabs.Screen name="map" options={{ href: null }} />
     </Tabs>
-  );
-}
-
-function TabIcon({ name, color }: { name: string; color: string }) {
-  const { Text, View } = require('react-native');
-  const icons: Record<string, string> = {
-    feed: '📰',
-    map: '🗺️',
-    events: '📅',
-    groups: '👥',
-    profile: '👤',
-  };
-  return (
-    <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: 20 }}>{icons[name]}</Text>
-    </View>
   );
 }

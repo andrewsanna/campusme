@@ -30,6 +30,7 @@ import type { PostType } from '@/types';
 
 interface CreatePostSheetProps {
   onPostCreated?: () => void;
+  groupId?: string;
 }
 
 type TabDef = { type: PostType; label: string; icon: keyof typeof Ionicons.glyphMap };
@@ -43,7 +44,7 @@ const TABS: TabDef[] = [
 const SNAP_POINTS = ['80%'];
 
 const CreatePostSheet = forwardRef<BottomSheetModal, CreatePostSheetProps>(
-  ({ onPostCreated }, ref) => {
+  ({ onPostCreated, groupId }, ref) => {
     const { user } = useAuth();
     const { profile } = useProfile();
 
@@ -125,6 +126,7 @@ const CreatePostSheet = forwardRef<BottomSheetModal, CreatePostSheetProps>(
           mediaURL,
           likes: [] as string[],
           comments: [] as string[],
+          ...(groupId ? { groupId } : {}),
           createdAt: serverTimestamp(),
         };
 

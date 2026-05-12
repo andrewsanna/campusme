@@ -20,7 +20,7 @@ import { db } from '@/lib/firebase';
 import { writeSeedData } from '@/lib/seed/seedLoader';
 import { clearSeedData } from '@/lib/seed/clearSeed';
 import { SEED_MODE } from '@/lib/seed/seedConfig';
-import { SEED_USERS, SEED_POSTS, SEED_EVENTS, SEED_GROUPS, SEED_CONVERSATIONS } from '@/lib/seed/seedData';
+import { SEED_USERS, SEED_POSTS, SEED_EVENTS, SEED_GROUPS, SEED_GROUP_POSTS, SEED_CONVERSATIONS } from '@/lib/seed/seedData';
 import { Colors } from '@/constants/colors';
 
 interface SeedStatus {
@@ -151,7 +151,7 @@ export default function SeedAdminScreen() {
           <Text style={styles.cardTitle}>Seed inventory</Text>
           {[
             { label: 'Users', count: SEED_USERS.length, icon: 'people-outline' },
-            { label: 'Posts', count: SEED_POSTS.length, icon: 'newspaper-outline' },
+            { label: 'Posts', count: SEED_POSTS.length + SEED_GROUP_POSTS.length, icon: 'newspaper-outline' },
             { label: 'Events', count: SEED_EVENTS.length, icon: 'calendar-outline' },
             { label: 'Groups', count: SEED_GROUPS.length, icon: 'people-circle-outline' },
             { label: 'Messages', count: totalMessages, icon: 'chatbubble-outline' },

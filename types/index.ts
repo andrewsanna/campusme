@@ -1,6 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
 
-export type TabName = 'feed' | 'map' | 'events' | 'groups' | 'profile';
+export type TabName = 'feed' | 'map' | 'events' | 'groups' | 'profile' | 'people' | 'messages';
 
 export type UserRole = 'student' | 'professor' | 'admin';
 
@@ -56,6 +56,8 @@ export interface Post {
   // Job-specific fields (populated when type === 'job')
   jobRole?: string;
   jobCompany?: string;
+  // Group feed field
+  groupId?: string;
   createdAt: Timestamp;
 }
 
@@ -86,6 +88,18 @@ export interface Group {
   createdAt: Timestamp;
   category?: string;
   memberCount?: number;
+  creatorId?: string;
+}
+
+export interface Notification {
+  id?: string;
+  type: 'group_post';
+  groupId: string;
+  groupName: string;
+  authorName: string;
+  postId?: string;
+  createdAt: Timestamp;
+  read: boolean;
 }
 
 export interface Message {
@@ -93,5 +107,22 @@ export interface Message {
   conversationId: string;
   senderId: string;
   content: string;
+  createdAt: Timestamp;
+}
+
+export interface Conversation {
+  id?: string;
+  participants: string[];
+  participantDetails: Record<string, { displayName: string; photoURL: string | null }>;
+  lastMessage: string;
+  lastMessageAt: Timestamp;
+  lastSenderId: string;
+  unreadCounts: Record<string, number>;
+}
+
+export interface ConversationMessage {
+  id?: string;
+  senderId: string;
+  text: string;
   createdAt: Timestamp;
 }
