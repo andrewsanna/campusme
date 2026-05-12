@@ -37,7 +37,8 @@
         {
           "locationWhenInUsePermission": "CampusMe uses your location to center the campus map on you."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ]
   }
 }

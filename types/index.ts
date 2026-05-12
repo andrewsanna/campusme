@@ -55,11 +55,14 @@ export interface Event {
   title: string;
   description: string;
   authorId: string;
+  authorName: string;
   universityId: string;
   location: string;
   startTime: Timestamp;
   endTime: Timestamp;
   rsvps: string[];
+  maxAttendees?: number;
+  coverImageURL?: string | null;
   createdAt: Timestamp;
 }
 

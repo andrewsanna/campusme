@@ -11,6 +11,9 @@ import {
   where,
   orderBy,
   serverTimestamp,
+  arrayUnion,
+  arrayRemove,
+  Timestamp,
   CollectionReference,
   DocumentData,
 } from 'firebase/firestore';
@@ -65,6 +68,22 @@ export async function createEvent(data: Omit<Event, 'id' | 'createdAt'>) {
   return addDoc(eventsCol, { ...data, createdAt: serverTimestamp() } as DocumentData);
 }
 
+// Requires composite index: universityId ASC + startTime ASC
+export function buildUpcomingEventsQuery(universityId: string) {
+  return query(
+    eventsCol,
+    where('universityId', '==', universityId),
+    where('startTime', '>=', Timestamp.now()),
+    orderBy('startTime', 'asc'),
+  );
+}
+
+export async function toggleEventRsvp(eventId: string, userId: string, currentlyRsvped: boolean) {
+  await updateDoc(doc(eventsCol, eventId), {
+    rsvps: currentlyRsvped ? arrayRemove(userId) : arrayUnion(userId),
+  });
+}
+
 // Groups
 export async function getGroupsByUniversity(universityId: string): Promise<Group[]> {
   const q = query(groupsCol, where('universityId', '==', universityId));
@@ -87,4 +106,6 @@ export async function sendMessage(data: Omit<Message, 'id' | 'createdAt'>) {
   return addDoc(messagesCol, { ...data, createdAt: serverTimestamp() } as DocumentData);
 }
 
-export { serverTimestamp, query, where, orderBy, doc, deleteDoc, updateDoc, getDoc, getDocs };
+// Re-export commonly used Firestore primitives so callers can import from one place
+export { serverTimestamp, arrayUnion, arrayRemove, Timestamp, query, where, orderBy, doc, deleteDoc, updateDoc, getDoc, getDocs };
+export { onSnapshot } from 'firebase/firestore';

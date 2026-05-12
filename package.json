@@ -11,9 +11,11 @@
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
     "@gorhom/bottom-sheet": "^5.2.13",
+    "@react-native-community/datetimepicker": "8.4.4",
     "@react-navigation/bottom-tabs": "^7.15.11",
     "expo": "~54.0.33",
     "expo-auth-session": "^55.0.15",
+    "expo-calendar": "~15.0.8",
     "expo-crypto": "^55.0.14",
     "expo-font": "^55.0.7",
     "expo-image": "^55.0.10",
